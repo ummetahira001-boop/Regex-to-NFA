@@ -17,8 +17,7 @@ def tokenize_regex(expr):
         else:
             tokens.append(('char', expr[i]))
         i += 1
-
-    # Add '.' for implicit concatenation like ab or (a)b
+        
     result = []
     for idx, cur in enumerate(tokens):
         result.append(cur)
