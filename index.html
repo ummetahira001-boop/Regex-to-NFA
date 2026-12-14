@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thompson NFA Studio</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: 1.5rem; font-weight: 700; color: #f8fafc; }
+    .subtitle { font-size: 0.9rem; color: #94a3b8; }
+    .panel {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+      background: #0f172a;
+      border: 1px solid #475569;
+      color: #f8fafc;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.95rem;
+    }
+    input[type="text"]:focus { outline: none; border-color: #38bdf8; }
+    button {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #0369a1; }
+    button.secondary { background: #334155; color: #e2e8f0; }
+    button.secondary:hover { background: #475569; }
+    .meta {
+      margin-top: 12px;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+    }
+    code {
+      background: #0f172a;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #7dd3fc;
+    }
+    .error { color: #f87171; margin-top: 10px; font-size: 0.9rem; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .accepted { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid #22c55e; }
+    .rejected { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+    svg { width: 100%; height: 340px; background: #0f172a; border-radius: 8px; border: 1px solid #334155; }
+    ul.test-list { list-style: none; margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    ul.test-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0f172a;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Thompson NFA Regex Tester & Visualizer</h1>
+        <p class="subtitle">Matches your Python Thompson construction logic (<code>|</code>, <code>.</code>, <code>*</code>, <code>+</code>, <code>?</code>, <code>ε</code>, escapes)</p>
+      </div>
+      <div class="row">
+        <button class="secondary" onclick="setPreset('(a|b)*abb')">(a|b)*abb</button>
+        <button class="secondary" onclick="setPreset('a+b?c*')">a+b?c*</button>
+        <button class="secondary" onclick="setPreset('(ab|ε)c')">(ab|ε)c</button>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="row">
+        <input id="regexInput" type="text" value="(a|b)*abb" placeholder="Enter regex pattern..." />
+        <button onclick="compileAndRender()">Build NFA</button>
+      </div>
+      <div id="regexError" class="error"></div>
+      <div class="meta">
+        <div>Postfix: <code id="postfixOut">-</code></div>
+        <div>States: <code id="statesOut">-</code></div>
+        <div>Start: <code id="startOut">-</code></div>
+        <div>Accept: <code id="acceptOut">-</code></div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2 style="font-size: 1.05rem; margin-bottom: 10px;">Single String Match</h2>
+        <div class="row">
+          <input id="testInput" type="text" value="aabb" placeholder="Enter test string..." />
+          <button onclick="runSingleMatch()">Test</button>
+          <span id="singleBadge" class="badge">-</span>
+        </div>
+        <div class="meta" style="margin-top: 14px;">
+          <div>Final ε-closure states: <code id="finalStatesOut">-</code></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 style="font-size: 1.05rem; margin-bottom: 10px;">Batch Test Strings</h2>
+        <div class="row">
+          <input id="batchInput" type="text" value="abb, aabb, bababb, ab, ε" placeholder="Comma-separated test strings..." />
+          <button onclick="runBatchMatch()">Run Batch</button>
+        </div>
+        <ul id="batchResults" class="test-list"></ul>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2 style="font-size: 1.05rem; margin-bottom: 10px;">NFA Transition Graph</h2>
+      <svg id="nfaSvg" viewBox="0 0 900 340"></svg>
+    </section>
+  </div>
+
+  <script>
+    const EPSILON = 'ε';
+    const PRECEDENCE = { '|': 1, '.': 2, '*': 3, '+': 3, '?': 3 };
+
+    function tokenizeRegex(expr) {
+      const tokens = [];
+      let i = 0;
+      while (i < expr.length) {
+        if (expr[i] === '\\') {
+          i += 1;
+          if (i === expr.length) throw new Error("Dangling '\\'");
+          tokens.push(['char', expr[i]]);
+        } else if (expr[i] === EPSILON) {
+          tokens.push(['eps', EPSILON]);
+        } else if ('|*+?()'.includes(expr[i])) {
+          tokens.push(['op', expr[i]]);
+        } else {
+          tokens.push(['char', expr[i]]);
+        }
+        i += 1;
+      }
+
+      const result = [];
+      for (let idx = 0; idx < tokens.length; idx++) {
+        const cur = tokens[idx];
+        result.push(cur);
+        if (idx + 1 < tokens.length) {
+          const nxt = tokens[idx + 1];
+          const curCanConcat = cur[0] !== 'op' || ')*+?'.includes(cur[1]);
+          const nxtCanConcat = nxt[0] !== 'op' || nxt[1] === '(';
+          if (curCanConcat && nxtCanConcat) {
+            result.push(['op', '.']);
+          }
+        }
+      }
+      return result;
+    }
+
+    function infixToPostfix(tokens) {
+      const postfix = [];
+      const opStack = [];
+      for (const [kind, val] of tokens) {
+        if (kind !== 'op') {
+          postfix.push([kind, val]);
+        } else if (val === '(') {
+          opStack.push(val);
+        } else if (val === ')') {
+          while (opStack.length && opStack[opStack.length - 1] !== '(') {
+            postfix.push(['op', opStack.pop()]);
+          }
+          if (!opStack.length) throw new Error("Extra ')'");
+          opStack.pop();
+        } else {
+          while (
+            opStack.length &&
+            opStack[opStack.length - 1] !== '(' &&
+            PRECEDENCE[opStack[opStack.length - 1]] >= PRECEDENCE[val]
+          ) {
+            postfix.push(['op', opStack.pop()]);
+          }
+          opStack.push(val);
+        }
+      }
+      while (opStack.length) {
+        if (opStack[opStack.length - 1] === '(') throw new Error("Missing ')'");
+        postfix.push(['op', opStack.pop()]);
+      }
+      return postfix;
+    }
+
+    function buildThompsonNfa(postfix) {
+      let stateNum = 0;
+      const edges = [];
+      const stack = [];
+      const newState = () => stateNum++;
+      const addEdge = (u, v, sym = EPSILON) => edges.push([u, v, sym]);
+
+      for (const [kind, val] of postfix) {
+        if (kind === 'char' || kind === 'eps') {
+          const s = newState();
+          const f = newState();
+          addEdge(s, f, kind === 'char' ? val : EPSILON);
+          stack.push([s, f]);
+        } else if (val === '.') {
+          const right = stack.pop();
+          const left = stack.pop();
+          addEdge(left[1], right[0]);
+          stack.push([left[0], right[1]]);
+        } else if (val === '|') {
+          const right = stack.pop();
+          const left = stack.pop();
+          const s = newState();
+          const f = newState();
+          addEdge(s, left[0]);
+          addEdge(s, right[0]);
+          addEdge(left[1], f);
+          addEdge(right[1], f);
+          stack.push([s, f]);
+        } else {
+          const frag = stack.pop();
+          const s = newState();
+          const f = newState();
+          addEdge(s, frag[0]);
+          addEdge(frag[1], f);
+          if (val !== '?') addEdge(frag[1], frag[0]);
+          if (val !== '+') addEdge(s, f);
+          stack.push([s, f]);
+        }
+      }
+
+      const [start, accept] = stack.pop();
+      return { stateCount: stateNum, edges, start, accept };
+    }
+
+    function epsilonClosure(edges, states) {
+      const visited = new Set(states);
+      const stack = Array.from(states);
+      while (stack.length) {
+        const cur = stack.pop();
+        for (const [u, v, sym] of edges) {
+          if (u === cur && sym === EPSILON && !visited.has(v)) {
+            visited.add(v);
+            stack.push(v);
+          }
+        }
+      }
+      return visited;
+    }
+
+    function matchWithTrace(nfa, text) {
+      const { edges, start, accept } = nfa;
+      let curStates = epsilonClosure(edges, new Set([start]));
+      const chars = text === EPSILON ? [] : Array.from(text);
+      for (const ch of chars) {
+        const nextStates = new Set();
+        for (const [u, v, sym] of edges) {
+          if (curStates.has(u) && sym === ch) nextStates.add(v);
+        }
+        curStates = epsilonClosure(edges, nextStates);
+      }
+      return { accepted: curStates.has(accept), finalStates: Array.from(curStates).sort((a, b) => a - b) };
+    }
+
+    let currentNfa = null;
+
+    function drawGraph(nfa, activeStates = new Set()) {
+      const svg = document.getElementById('nfaSvg');
+      svg.innerHTML = '';
+      const ns = 'http://www.w3.org/2000/svg';
+      const el = (tag, attrs) => {
+        const node = document.createElementNS(ns, tag);
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+        return node;
+      };
+
+      const defs = el('defs', {});
+      const marker = el('marker', {
+        id: 'arrow', markerWidth: '8', markerHeight: '8', refX: '7', refY: '3.5', orient: 'auto'
+      });
+      marker.appendChild(el('polygon', { points: '0 0, 8 3.5, 0 7', fill: '#94a3b8' }));
+      defs.appendChild(marker);
+      svg.appendChild(defs);
+
+      const n = Math.max(nfa.stateCount, 1);
+      const cols = Math.min(n, 7);
+      const positions = {};
+      for (let i = 0; i < n; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = 90 + col * ((820 - 90) / Math.max(cols - 1, 1));
+        const y = 95 + row * 125;
+        positions[i] = { x, y };
+      }
+
+      const startPos = positions[nfa.start];
+      if (startPos) {
+        svg.appendChild(el('line', {
+          x1: startPos.x - 48, y1: startPos.y, x2: startPos.x - 22, y2: startPos.y,
+          stroke: '#38bdf8', 'stroke-width': '2', 'marker-end': 'url(#arrow)'
+        }));
+      }
+
+      nfa.edges.forEach(([u, v, sym], idx) => {
+        const p1 = positions[u];
+        const p2 = positions[v];
+        if (!p1 || !p2) return;
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const r = 19;
+        const sx = p1.x + (dx / dist) * r;
+        const sy = p1.y + (dy / dist) * r;
+        const ex = p2.x - (dx / dist) * r;
+        const ey = p2.y - (dy / dist) * r;
+        const curve = u >= v ? -38 : (idx % 2 === 0 ? -16 : 16);
+        const cx = (sx + ex) / 2;
+        const cy = (sy + ey) / 2 + curve;
+        const pathD = `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`;
+        const isEps = sym === EPSILON;
+        svg.appendChild(el('path', {
+          d: pathD, fill: 'none',
+          stroke: isEps ? '#a78bfa' : '#38bdf8',
+          'stroke-width': '1.6',
+          'stroke-dasharray': isEps ? '4 3' : 'none',
+          'marker-end': 'url(#arrow)'
+        }));
+        const lbl = el('text', {
+          x: cx, y: cy - 5, fill: isEps ? '#c4b5fd' : '#7dd3fc',
+          'font-size': '12', 'text-anchor': 'middle', 'font-family': 'monospace'
+        });
+        lbl.textContent = sym;
+        svg.appendChild(lbl);
+      });
+
+      for (let i = 0; i < n; i++) {
+        const { x, y } = positions[i];
+        const isActive = activeStates.has(i);
+        svg.appendChild(el('circle', {
+          cx: x, cy: y, r: 19,
+          fill: isActive ? '#0369a1' : '#1e293b',
+          stroke: isActive ? '#38bdf8' : '#cbd5e1',
+          'stroke-width': isActive ? '2.8' : '1.8'
+        }));
+        if (i === nfa.accept) {
+          svg.appendChild(el('circle', {
+            cx: x, cy: y, r: 15,
+            fill: 'none', stroke: '#4ade80', 'stroke-width': '1.6'
+          }));
+        }
+        const t = el('text', {
+          x, y: y + 4, fill: '#f8fafc',
+          'font-size': '11', 'text-anchor': 'middle', 'font-family': 'monospace'
+        });
+        t.textContent = `q${i}`;
+        svg.appendChild(t);
+      }
+    }
+
+    function compileAndRender() {
+      const errEl = document.getElementById('regexError');
+      errEl.textContent = '';
+      const expr = document.getElementById('regexInput').value.trim();
+      try {
+        const tokens = tokenizeRegex(expr);
+        const postfix = infixToPostfix(tokens);
+        currentNfa = buildThompsonNfa(postfix);
+        document.getElementById('postfixOut').textContent = postfix.map(([, v]) => v).join(' ') || '(empty)';
+        document.getElementById('statesOut').textContent = currentNfa.stateCount;
+        document.getElementById('startOut').textContent = `q${currentNfa.start}`;
+        document.getElementById('acceptOut').textContent = `q${currentNfa.accept}`;
+        drawGraph(currentNfa, epsilonClosure(currentNfa.edges, new Set([currentNfa.start])));
+        runSingleMatch();
+        runBatchMatch();
+      } catch (e) {
+        errEl.textContent = e.message;
+      }
+    }
+
+    function runSingleMatch() {
+      if (!currentNfa) return;
+      const text = document.getElementById('testInput').value;
+      const { accepted, finalStates } = matchWithTrace(currentNfa, text);
+      const badge = document.getElementById('singleBadge');
+      badge.textContent = accepted ? 'accepted' : 'rejected';
+      badge.className = `badge ${accepted ? 'accepted' : 'rejected'}`;
+      document.getElementById('finalStatesOut').textContent = finalStates.map((s) => `q${s}`).join(', ') || 'none';
+      drawGraph(currentNfa, new Set(finalStates));
+    }
+
+    function runBatchMatch() {
+      if (!currentNfa) return;
+      const raw = document.getElementById('batchInput').value;
+      const items = raw.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
+      const ul = document.getElementById('batchResults');
+      ul.innerHTML = '';
+      for (const item of items) {
+        const { accepted } = matchWithTrace(currentNfa, item);
+        const li = document.createElement('li');
+        li.innerHTML = `<span>"${item}"</span><span class="badge ${accepted ? 'accepted' : 'rejected'}">${accepted ? 'accepted' : 'rejected'}</span>`;
+        ul.appendChild(li);
+      }
+    }
+
+    function setPreset(val) {
+      document.getElementById('regexInput').value = val;
+      compileAndRender();
+    }
+
+    compileAndRender();
+  </script>
+</body>
+</html>
